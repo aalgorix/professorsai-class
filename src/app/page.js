@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useRef, useMemo, useEffect } from "react";
+import React, { Suspense, useRef, useMemo, useEffect, useState } from "react";
 import Link from "next/link";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, Environment, Float } from "@react-three/drei";
@@ -9,7 +9,8 @@ import { motion } from "framer-motion";
 import {Loader} from "@react-three/drei";
 // If your Avatar file exports `export function Avatar(...)` use: import { Avatar } from "@/components/Avatar";
 // If it exports default: use: import Avatar from "@/components/Avatar";
-import { Avatar } from "@/components/Avatar";
+import { AvatarFemale } from "@/components/AvatarFemale";
+import { AvatarMale } from "@/components/AvatarMale";
 import { ChatProvider } from "@/hooks/useChat";
 import { Leva } from "leva";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -106,6 +107,22 @@ function HomeContent() {
   const { loading, user, error, refresh } = useSession();
   const courseId = useMemo(() => search?.get("courseId") || "", [search]);
   const returnUrl = useMemo(() => search?.get("return") || "/", [search]);
+  
+  // Gender selection state (female by default)
+  const [gender, setGender] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return sessionStorage.getItem("avatarGender") || "female";
+    }
+    return "female";
+  });
+  const modelPath = gender === "male" ? "/models/male_teacher.glb" : "/models/av.glb";
+  
+  // Save gender to sessionStorage when it changes
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem("avatarGender", gender);
+    }
+  }, [gender]);
 
   const goToClass = () => {
     if (!courseId) return;
@@ -189,9 +206,13 @@ function HomeContent() {
             scale={[3, 3, 3]}
             rotation={[0, 0.3, -0.1]}
             >
-            <ChatProvider>
+            <ChatProvider modelPath={modelPath}>
               <Leva hidden />
-              <Avatar />
+              {gender === "male" ? (
+                <AvatarMale />
+              ) : (
+                <AvatarFemale />
+              )}
             </ChatProvider>
           </group>
         </Suspense>
@@ -211,6 +232,32 @@ function HomeContent() {
           alt="Logo"
           className="h-10 sm:h-14 md:h-16 lg:h-20 w-auto"
         />
+      </div>
+
+      {/* Gender Toggle Button - top right */}
+      <div className="fixed top-4 right-6 sm:top-6 sm:right-10 md:right-24 lg:right-[16vw] z-50">
+        <div className="bg-white/10 rounded-full p-1 backdrop-blur-sm border border-white/30 shadow-lg flex gap-1">
+          <button
+            onClick={() => setGender("female")}
+            className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-300 ${
+              gender === "female"
+                ? "bg-gradient-to-r from-pink-500 to-purple-500 text-white shadow-lg"
+                : "text-white/70 hover:text-white hover:bg-white/10"
+            }`}
+          >
+            Female
+          </button>
+          <button
+            onClick={() => setGender("male")}
+            className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-300 ${
+              gender === "male"
+                ? "bg-gradient-to-r from-blue-500 to-cyan-500 text-white shadow-lg"
+                : "text-white/70 hover:text-white hover:bg-white/10"
+            }`}
+          >
+            Male
+          </button>
+        </div>
       </div>
 
 

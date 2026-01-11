@@ -314,8 +314,15 @@ export const CourseDropdown = () => {
         {/* Header */}
         <div className="p-4 border-b border-white/20 flex-shrink-0">
           <div className="flex items-center justify-between">
-            <div className="text-white text-lg font-semibold">
-              {course?.title || course?.name || "Course"}
+            <div className="flex-1">
+              <div className="text-white text-lg font-semibold">
+                {course?.title || course?.name || "Course"}
+              </div>
+              {course?.level && (
+                <span className="inline-block mt-1 px-2 py-0.5 text-xs bg-white/20 text-white/90 rounded">
+                  {course.level}
+                </span>
+              )}
             </div>
             <button
               onClick={() => setIsVisible(false)}
@@ -327,6 +334,9 @@ export const CourseDropdown = () => {
               </svg>
             </button>
           </div>
+          {course?.description && (
+            <div className="text-white/70 text-xs mt-2">{course.description}</div>
+          )}
         </div>
         
         {/* Content */}
@@ -362,17 +372,27 @@ export const CourseDropdown = () => {
                   Module: {course.modules[selectedModuleIdx]?.title}
                 </h4>
                 
-                {course.modules[selectedModuleIdx]?.sub_topics && (
+                {course.modules[selectedModuleIdx]?.topics && course.modules[selectedModuleIdx].topics.length > 0 && (
                   <div className="space-y-3">
-                    <div className="text-white text-xs font-medium">Subtopics:</div>
-                    {course.modules[selectedModuleIdx].sub_topics.map((st, i) => (
-                      <div key={i} className="bg-white/5 border border-white/10 rounded-lg p-3">
-                        <div className="text-white text-sm font-medium mb-2">{st.title}</div>
-                        {st.content && (
-                          <div className="text-white/90 text-xs leading-relaxed whitespace-pre-wrap">
-                            {st.content}
+                    <div className="text-white text-xs font-medium">Topics:</div>
+                    {course.modules[selectedModuleIdx].topics.map((topic, i) => (
+                      <div key={topic.id || i} className="bg-white/5 border border-white/10 rounded-lg p-3">
+                        <div className="flex items-start gap-2">
+                          <span className="text-white/50 text-xs mt-0.5">{topic.order_index || i + 1}.</span>
+                          <div className="flex-1">
+                            <div className="text-white text-sm font-medium mb-2">{topic.title}</div>
+                            {topic.content && (
+                              <div className="text-white/80 text-xs leading-relaxed whitespace-pre-wrap max-h-40 overflow-y-auto">
+                                {topic.content.length > 500 ? `${topic.content.substring(0, 500)}...` : topic.content}
+                              </div>
+                            )}
+                            {topic.estimated_time && (
+                              <div className="text-white/50 text-xs mt-2">
+                                Est. time: {topic.estimated_time}
+                              </div>
+                            )}
                           </div>
-                        )}
+                        </div>
                       </div>
                     ))}
                   </div>

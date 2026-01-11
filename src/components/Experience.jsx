@@ -16,7 +16,8 @@ import { degToRad } from "three/src/math/MathUtils";
 import { BoardSettings } from "./BoardSettings";
 import { MessagesList } from "./MessagesList";
 import { Teacher } from "./Teacher";
-import {Avatar } from "./Avatar";
+import { AvatarFemale } from "./AvatarFemale";
+import { AvatarMale } from "./AvatarMale";
 // import { TypingBox } from "./TypingBox";
 import { CourseDropdown } from "./CourseDropdown";
 // import { LastChat } from "./LastChat";
@@ -49,7 +50,7 @@ import { useChat, SUPPORTED_LANGUAGES } from "@/hooks/useChat";
 export const Experience = () => {
   const teacher = useAITeacher((state) => state.teacher);
   const classroom = useAITeacher((state) => state.classroom);
-  const { chat, loading, chatHistory, setChatHistory, isAudioPlaying } = useChat();
+  const { chat, loading, chatHistory, setChatHistory, isAudioPlaying, avatarModelPath } = useChat();
 
   // Chat UI state
   const [selectedLanguage, setSelectedLanguage] = useState("en-IN");
@@ -425,10 +426,19 @@ export const Experience = () => {
           </Float>
           
           {/* Avatar outside Float to prevent animation conflicts */}
-          <Avatar position={[0,-1.3,-0.7]}
-          scale={0.85}
-          rotation-y={degToRad(0)}
-          />
+          {avatarModelPath === "/models/male_teacher.glb" ? (
+            <AvatarMale 
+            position={[0,-1.3,-0.7]}
+            scale={0.85}
+            rotation-y={degToRad(0)}
+            />
+          ) : (
+            <AvatarFemale 
+            position={[0,-1.3,-0.7]}
+            scale={0.85}
+            rotation-y={degToRad(0)}
+            />
+          )}
         </Suspense>
       </Canvas>
     </>
@@ -453,6 +463,9 @@ const CameraManager = () => {
   const controls = useRef();
   const loading = useAITeacher((state) => state.loading);
   const currentMessage = useAITeacher((state) => state.currentMessage);
+  const { avatarModelPath } = useChat();
+  
+  const isMaleAvatar = avatarModelPath === "/models/male_teacher.glb";
 
   useEffect(() => {
     if (loading) {
@@ -476,8 +489,8 @@ const CameraManager = () => {
     <CameraControls 
     // enabled={false}
       ref={controls}
-      minZoom={2}
-      maxZoom={3}
+      minZoom={isMaleAvatar ? 1 : 4}
+      maxZoom={isMaleAvatar ? 2.5 : 4}
       polarRotateSpeed={-0.3} // REVERSE FOR NATURAL EFFECT
       azimuthRotateSpeed={-0.3} // REVERSE FOR NATURAL EFFECT
       mouseButtons={{

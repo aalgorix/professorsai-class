@@ -485,7 +485,8 @@ const corresponding = {
 let setupMode = false;
 
 export function Avatar(props) {
-  const { nodes, materials, scene } = useGLTF("/models/av.glb");
+  const { modelPath = "/models/av.glb" } = props;
+  const { nodes, materials, scene } = useGLTF(modelPath);
 
   const { message, onMessagePlayed, chat, playerCommand } = useChat();
 
@@ -1093,4 +1094,5 @@ export function Avatar(props) {
 }
 
 useGLTF.preload("/models/av.glb");
+useGLTF.preload("/models/male_teacher.glb");
 useGLTF.preload("/models/animations.glb");

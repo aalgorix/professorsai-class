@@ -22,13 +22,14 @@ export const SUPPORTED_LANGUAGES = [
 
 export const ChatContext = createContext(null);
 
-export const ChatProvider = ({ children }) => {
+export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
   const [messages, setMessages] = useState([]);
   const [message, setMessage] = useState(null);
   const [loading, setLoading] = useState(false);
   const [cameraZoomed, setCameraZoomed] = useState(true);
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [playerCommand, setPlayerCommand] = useState(null);
+  const [avatarModelPath, setAvatarModelPath] = useState(modelPath);
   
   // WebSocket state
   const [isConnected, setIsConnected] = useState(false);
@@ -47,40 +48,49 @@ export const ChatProvider = ({ children }) => {
   const isPlayingAudioRef = useRef(false);
   const currentAudioElementRef = useRef(null);
   const currentMessageDataRef = useRef(null);
+  
+  // User ID for WebSocket requests - persists in sessionStorage
+  const userIdRef = useRef(null);
+  
+  // Initialize user ID on mount
+  useEffect(() => {
+    let storedId = sessionStorage.getItem('ws_user_id');
+    if (!storedId) {
+      storedId = `profai_user_${Date.now()}`;
+      sessionStorage.setItem('ws_user_id', storedId);
+    }
+    userIdRef.current = storedId;
+    console.log('🆔 User ID:', userIdRef.current);
+  }, []);
 
   // Convert HTTP backend URL to WebSocket URL
   const getWebSocketUrl = () => {
-    return backendUrl;
-  //   try {
-  //   if (typeof window !== "undefined" && window.location && window.location.host) {
-  //     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-  //     // use same-host under /ws/ path
-  //     return `${proto}//${window.location.host}/ws/`;
-  //   }
-  // } catch (e) {
-  //   // fall through to env parsing
-  //   console.warn("Could not build same-origin WS URL, will try env:", e);
-  // }
-
-  // // Fallback: parse the backendUrl env var if present
-  // if (backendUrl) {
-  //   try {
-  //     // If env already contains ws:// or wss://, use it as-is
-  //     if (/^wss?:\/\//i.test(backendUrl)) {
-  //       return backendUrl;
-  //     }
-  //     // If env contains http(s)://host:port or host:port, convert to ws(s) accordingly
-  //     const maybe = backendUrl.startsWith("http") ? new URL(backendUrl) : new URL(`http://${backendUrl}`);
-  //     const wsProto = maybe.protocol === "https:" ? "wss:" : "ws:";
-  //     const path = maybe.pathname && maybe.pathname !== "/" ? maybe.pathname.replace(/\/+$/, "") : "";
-  //     return `${wsProto}//${maybe.host}${path}/`;
-  //   } catch (err) {
-  //     console.error("Error parsing NEXT_PUBLIC_NEXT_WEB_API for websocket, falling back to localhost:", err);
-  //   }
-  // }
-  // // last resort (dev)
-  // return (typeof window !== "undefined" && window.location && window.location.protocol === "https:") ? "wss://localhost:8765/" : "ws://localhost:8765/";
-};
+    console.log('🔍 NEXT_PUBLIC_NEXT_WEB_API:', backendUrl);
+    
+    // If explicitly ws:// or wss://, use as-is
+    if (backendUrl && /^wss?:\/\//i.test(backendUrl)) {
+      console.log('✅ Using WebSocket URL from env:', backendUrl);
+      return backendUrl;
+    }
+    
+    // If http(s) provided, convert scheme to ws(s)
+    if (backendUrl && /^https?:\/\//i.test(backendUrl)) {
+      try {
+        const u = new URL(backendUrl);
+        const wsProto = u.protocol === "https:" ? "wss:" : "ws:";
+        const wsUrl = `${wsProto}//${u.host}`;
+        console.log('✅ Converted HTTP to WebSocket URL:', wsUrl);
+        return wsUrl;
+      } catch (e) {
+        console.warn('Failed to parse URL:', e);
+      }
+    }
+    
+    // Fallback to localhost
+    const fallback = "ws://localhost:8765";
+    console.log('⚠️ Using fallback WebSocket URL:', fallback);
+    return fallback;
+  };
 
   // WebSocket message handlers
   const handleWebSocketMessage = useCallback((data) => {
@@ -637,10 +647,13 @@ export const ChatProvider = ({ children }) => {
         reconnectAttemptsRef.current = 0;
         startHeartbeat();
         
-        // Send initial ping
+        // Send initial ping with client_id
         setTimeout(() => {
           if (wsRef.current?.readyState === WebSocket.OPEN) {
-            wsRef.current.send(JSON.stringify({ type: 'ping' }));
+            wsRef.current.send(JSON.stringify({ 
+              type: 'ping',
+              user_id: userIdRef.current
+            }));
           }
         }, 1000);
       };
@@ -714,7 +727,10 @@ export const ChatProvider = ({ children }) => {
     
     heartbeatIntervalRef.current = setInterval(() => {
       if (wsRef.current?.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify({ type: 'ping' }));
+        wsRef.current.send(JSON.stringify({ 
+          type: 'ping',
+          user_id: userIdRef.current
+        }));
         console.log('🏓 Heartbeat ping sent');
       } else {
         stopHeartbeat();
@@ -751,7 +767,8 @@ export const ChatProvider = ({ children }) => {
           type: 'chat_with_audio',
           message: trimmed,
           language: language,
-          request_id: `chat_${Date.now()}`
+          request_id: `chat_${Date.now()}`,
+          user_id: userIdRef.current
         };
 
         const messageString = JSON.stringify(message);
@@ -791,6 +808,7 @@ export const ChatProvider = ({ children }) => {
         sub_topic_index: subTopicIndex,
         language: language,
         request_id: `class_${Date.now()}`,
+        user_id: userIdRef.current
       };
       const messageString = JSON.stringify(message);
       console.log('📤 Starting class via WebSocket:', message);
@@ -837,7 +855,8 @@ export const ChatProvider = ({ children }) => {
           type: 'transcribe_audio',
           audio_data: base64Audio,
           language: language,
-          request_id: `voice_${Date.now()}`
+          request_id: `voice_${Date.now()}`,
+          user_id: userIdRef.current
         };
 
         const messageString = JSON.stringify(message);
@@ -948,6 +967,10 @@ export const ChatProvider = ({ children }) => {
         // Chat history for Experience component
         chatHistory,
         setChatHistory,
+        
+        // Avatar model path
+        avatarModelPath,
+        setAvatarModelPath,
       }}
     >
       {children}

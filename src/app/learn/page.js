@@ -218,10 +218,18 @@ function TeachControls() {
 }
 
 export default function LearnPage() {
+  const [modelPath, setModelPath] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const gender = sessionStorage.getItem("avatarGender") || "female";
+      return gender === "male" ? "/models/male_teacher.glb" : "/models/av.glb";
+    }
+    return "/models/av.glb";
+  });
+
   return (
     <SessionGate>
       <main className="h-screen min-h-screen">
-        <ChatProvider>
+        <ChatProvider modelPath={modelPath}>
           <Leva hidden/>
           <Experience />
           <TeachControls />
