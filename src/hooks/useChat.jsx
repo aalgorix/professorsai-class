@@ -52,6 +52,11 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
   // User ID for WebSocket requests - persists in sessionStorage
   const userIdRef = useRef(null);
   
+  // Session management state
+  const [sessionId, setSessionId] = useState(null);
+  const [sessionChecked, setSessionChecked] = useState(false);
+  const sessionCheckInProgressRef = useRef(false);
+  
   // Initialize user ID on mount
   useEffect(() => {
     let storedId = sessionStorage.getItem('ws_user_id');
@@ -62,6 +67,187 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
     userIdRef.current = storedId;
     console.log('🆔 User ID:', userIdRef.current);
   }, []);
+
+  // Get user_number from sessionStorage (used as user_id for backend API)
+  const getUserNumber = () => {
+    if (typeof window === 'undefined') return null;
+    
+    // First try direct user_number
+    let userNumber = sessionStorage.getItem('user_number');
+    if (userNumber) return userNumber;
+    
+    // Try to extract from transferredUserInfo
+    try {
+      const transferredUserInfo = sessionStorage.getItem('transferredUserInfo');
+      if (transferredUserInfo) {
+        const userInfo = JSON.parse(transferredUserInfo);
+        // Try various possible field names
+        userNumber = userInfo.user_number || userInfo.userId || userInfo.user_id || userInfo.id;
+        if (userNumber) {
+          // Cache it for future use
+          sessionStorage.setItem('user_number', userNumber);
+          return userNumber;
+        }
+      }
+    } catch (error) {
+      console.warn('Failed to parse transferredUserInfo:', error);
+    }
+    
+    // Fallback: use ws_user_id if no user_number is available
+    const wsUserId = sessionStorage.getItem('ws_user_id');
+    if (wsUserId) {
+      console.warn('No user_number found, using ws_user_id as fallback:', wsUserId);
+      return wsUserId;
+    }
+    
+    return null;
+  };
+
+  // Check if user has an active session
+  const checkSession = async () => {
+    const userNumber = getUserNumber();
+    if (!userNumber) {
+      console.warn('⚠️ No user_number found in sessionStorage, skipping session check');
+      return { has_session: false };
+    }
+
+    try {
+      const userIdInt = parseInt(userNumber, 10);
+      const apiUrl = `/api/session/check?user_id=${encodeURIComponent(userIdInt)}`;
+      console.log('\n📡 [SESSION CHECK] API Call');
+      console.log('Function: checkSession()');
+      console.log('Method: GET');
+      console.log('URL:', apiUrl);
+      console.log('Data Sent:', { user_id: userIdInt });
+      
+      const response = await fetch(apiUrl, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      const data = await response.json();
+      
+      console.log('\n📥 [SESSION CHECK] API Response');
+      console.log('Status:', response.status, response.ok ? 'OK' : 'FAILED');
+      console.log('Data Received:', JSON.stringify(data, null, 2));
+      console.log('-----------------------------------\n');
+
+      if (!response.ok) {
+        console.error('❌ Session check failed:', response.status);
+        return { has_session: false };
+      }
+      
+      if (data.has_session && data.session_id) {
+        setSessionId(data.session_id);
+        console.log('📋 Active session found:', data.session_id);
+      }
+      
+      return data;
+    } catch (error) {
+      console.error('❌ Error checking session:', error);
+      return { has_session: false };
+    }
+  };
+
+  // Create a new session
+  const createSession = async () => {
+    const userNumber = getUserNumber();
+    if (!userNumber) {
+      console.warn('⚠️ No user_number found in sessionStorage, skipping session creation');
+      return null;
+    }
+
+    try {
+      const requestBody = { user_id: parseInt(userNumber, 10) };
+      
+      console.log('\n📡 [SESSION CREATE] API Call');
+      console.log('Function: createSession()');
+      console.log('Method: POST');
+      console.log('URL: /api/session/create');
+      console.log('Data Sent:', JSON.stringify(requestBody, null, 2));
+      
+      const response = await fetch('/api/session/create', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestBody),
+      });
+
+      const data = await response.json();
+      
+      console.log('\n📥 [SESSION CREATE] API Response');
+      console.log('Status:', response.status, response.ok ? 'OK' : 'FAILED');
+      console.log('Data Received:', JSON.stringify(data, null, 2));
+      console.log('-----------------------------------\n');
+
+      if (!response.ok) {
+        console.error('❌ Session creation failed:', response.status);
+        return null;
+      }
+      
+      if (data.session_id) {
+        setSessionId(data.session_id);
+        console.log('📋 New session ID:', data.session_id);
+      }
+      
+      return data;
+    } catch (error) {
+      console.error('❌ Error creating session:', error);
+      return null;
+    }
+  };
+
+  // Ensure session exists before starting chat
+  const ensureSession = async () => {
+    // Prevent multiple simultaneous session checks
+    if (sessionCheckInProgressRef.current) {
+      console.log('⏳ Session check already in progress, waiting...');
+      // Wait for the ongoing check to complete
+      while (sessionCheckInProgressRef.current) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      return sessionId !== null;
+    }
+
+    if (sessionChecked && sessionId) {
+      console.log('✅ Session already verified:', sessionId);
+      return true;
+    }
+
+    sessionCheckInProgressRef.current = true;
+
+    try {
+      // Check for existing session
+      const sessionStatus = await checkSession();
+      
+      if (sessionStatus.has_session && sessionStatus.session_id) {
+        setSessionChecked(true);
+        sessionCheckInProgressRef.current = false;
+        return true;
+      }
+
+      // No active session, create one
+      console.log('📝 No active session found, creating new session...');
+      const newSession = await createSession();
+      
+      if (newSession && newSession.session_id) {
+        setSessionChecked(true);
+        sessionCheckInProgressRef.current = false;
+        return true;
+      }
+
+      console.error('❌ Failed to create session');
+      sessionCheckInProgressRef.current = false;
+      return false;
+    } catch (error) {
+      console.error('❌ Error ensuring session:', error);
+      sessionCheckInProgressRef.current = false;
+      return false;
+    }
+  };
 
   // Convert HTTP backend URL to WebSocket URL
   const getWebSocketUrl = () => {
@@ -199,7 +385,7 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
   const handleAudioChunk = useCallback(async (data) => {
     // Initialize message data if it doesn't exist
     if (!currentMessageDataRef.current) {
-      console.log('🎵 Initializing message data for audio chunk');
+      // console.log('🎵 Initializing message data for audio chunk');
       currentMessageDataRef.current = {
         text: '',
         animation: "Idle",
@@ -210,25 +396,25 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
       };
     }
 
-    console.log('🎵 Received audio chunk:', {
-      sequence: data.sequence || data.chunk_id || 0,
-      isLast: data.isLast || data.is_last || false,
-      dataLength: data.audio_data?.length || 0,
-      hasLipsync: !!data.lipsync
-    });
+    // console.log('🎵 Received audio chunk:', {
+    //   sequence: data.sequence || data.chunk_id || 0,
+    //   isLast: data.isLast || data.is_last || false,
+    //   dataLength: data.audio_data?.length || 0,
+    //   hasLipsync: !!data.lipsync
+    // });
 
     // Generate sample lipsync for this individual chunk if not provided by backend
     let chunkLipsync = data.lipsync || null;
     if (!chunkLipsync && data.audio_data) {
-      console.log('🎭 Generating sample lipsync for individual chunk...');
+      // console.log('🎭 Generating sample lipsync for individual chunk...');
       try {
         chunkLipsync = await generateLipsyncData(data.audio_data);
-        console.log('🎭 Generated lipsync for chunk:', chunkLipsync ? `${chunkLipsync.mouthCues?.length} cues` : 'null');
+        // console.log('🎭 Generated lipsync for chunk:', chunkLipsync ? `${chunkLipsync.mouthCues?.length} cues` : 'null');
       } catch (error) {
-        console.error('❌ Error generating chunk lipsync:', error);
+        // console.error('❌ Error generating chunk lipsync:', error);
       }
     } else if (chunkLipsync) {
-      console.log('🎭 Using provided lipsync for chunk:', chunkLipsync.mouthCues?.length, 'cues');
+      // console.log('🎭 Using provided lipsync for chunk:', chunkLipsync.mouthCues?.length, 'cues');
     }
 
     // Create chunk message for Avatar
@@ -265,7 +451,7 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
 
     // If this is the last chunk, finalize the message
     if (audioChunk.isLast) {
-      console.log('🎬 Last chunk received, finalizing message');
+      // console.log('🎬 Last chunk received, finalizing message');
       // Add to chat history now that all chunks are processed
       if (currentMessageDataRef.current.text) {
         setChatHistory(prev => [...prev, { role: 'assistant', text: currentMessageDataRef.current.text }]);
@@ -283,17 +469,17 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
   // Handle audio completion (simplified since chunks are handled individually)
   const handleAudioComplete = useCallback((data) => {
     setLoading(false);
-    console.log('🎬 Audio generation complete');
+    // console.log('🎬 Audio generation complete');
   }, []);
 
   // Combine audio chunks by sequence
   const combineAudioChunks = (chunks) => {
     if (!chunks || chunks.length === 0) {
-      console.log('⚠️ No audio chunks to combine');
+      // console.log('⚠️ No audio chunks to combine');
       return '';
     }
     
-    console.log('🎵 Combining audio chunks:', chunks.length);
+    // console.log('🎵 Combining audio chunks:', chunks.length);
     
     // Sort by sequence number
     const sortedChunks = chunks.sort((a, b) => a.sequence - b.sequence);
@@ -301,19 +487,19 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
     // Validate chunks have data
     const validChunks = sortedChunks.filter(chunk => {
       if (!chunk.data || typeof chunk.data !== 'string') {
-        console.warn('⚠️ Invalid chunk data:', chunk);
+        // console.warn('⚠️ Invalid chunk data:', chunk);
         return false;
       }
       return true;
     });
     
-    console.log('🎵 Valid chunks:', validChunks.length);
+    // console.log('🎵 Valid chunks:', validChunks.length);
     
     // Combine base64 data
     const combinedData = validChunks.map(chunk => chunk.data).join('');
     
-    console.log('🎵 Combined audio data length:', combinedData.length);
-    console.log('🎵 First 50 chars:', combinedData.substring(0, 50));
+    // console.log('🎵 Combined audio data length:', combinedData.length);
+    // console.log('🎵 First 50 chars:', combinedData.substring(0, 50));
     
     return combinedData;
   };
@@ -321,11 +507,11 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
   // Generate sample lipsync data (wawa-lipsync commented out)
   const generateLipsyncData = async (audioBase64) => {
     if (!audioBase64 || typeof audioBase64 !== 'string') {
-      console.log('⚠️ No valid audio data for lipsync generation');
+      // console.log('⚠️ No valid audio data for lipsync generation');
       return null;
     }
     
-    console.log('🎵 Generating sample lipsync data...');
+    // console.log('🎵 Generating sample lipsync data...');
     
     // Use sample visemes instead of wawa-lipsync
     return createSampleLipsync(audioBase64);
@@ -515,9 +701,9 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
         }
       }
       
-      console.log('🎭 Created looping lipsync with', mouthCues.length, 'mouth cues for', estimatedDuration.toFixed(2), 'seconds');
-      console.log('🎭 Pattern repeats:', Math.ceil(estimatedDuration / patternDuration), 'times');
-      console.log('🎭 First few visemes:', mouthCues.slice(0, 10).map(cue => `${cue.value}(${cue.start.toFixed(2)}-${cue.end.toFixed(2)})`).join(', '));
+      // console.log('🎭 Created looping lipsync with', mouthCues.length, 'mouth cues for', estimatedDuration.toFixed(2), 'seconds');
+      // console.log('🎭 Pattern repeats:', Math.ceil(estimatedDuration / patternDuration), 'times');
+      // console.log('🎭 First few visemes:', mouthCues.slice(0, 10).map(cue => `${cue.value}(${cue.start.toFixed(2)}-${cue.end.toFixed(2)})`).join(', '));
       
       const lipsyncData = {
         mouthCues: mouthCues,
@@ -532,12 +718,12 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
       // Verify all visemes are valid
       const invalidVisemes = mouthCues.filter(cue => !['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'X'].includes(cue.value));
       if (invalidVisemes.length > 0) {
-        console.error('❌ Invalid visemes found:', invalidVisemes);
+        // console.error('❌ Invalid visemes found:', invalidVisemes);
       }
       
       return lipsyncData;
     } catch (error) {
-      console.error('❌ Error creating sample lipsync:', error);
+      // console.error('❌ Error creating sample lipsync:', error);
       return null;
     }
   };
@@ -573,12 +759,12 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
         
         // Safety check
         if (mouthCues.length > 500) {
-          console.warn('⚠️ Too many fallback cues, stopping at 500');
+          // console.warn('⚠️ Too many fallback cues, stopping at 500');
           break;
         }
       }
       
-      console.log('🎭 Created looping fallback lipsync with', mouthCues.length, 'mouth cues for', estimatedDuration.toFixed(2), 'seconds');
+      // console.log('🎭 Created looping fallback lipsync with', mouthCues.length, 'mouth cues for', estimatedDuration.toFixed(2), 'seconds');
       
       return {
         mouthCues: mouthCues,
@@ -589,7 +775,7 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
         }
       };
     } catch (error) {
-      console.error('❌ Error creating fallback lipsync:', error);
+      // console.error('❌ Error creating fallback lipsync:', error);
       return null;
     }
   };
@@ -603,8 +789,8 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
       // Ensure proper padding
       const paddedBase64 = cleanBase64 + '='.repeat((4 - cleanBase64.length % 4) % 4);
       
-      console.log('🔧 Processing base64 length:', paddedBase64.length);
-      console.log('🔧 First 20 chars:', paddedBase64.substring(0, 20));
+      // console.log('🔧 Processing base64 length:', paddedBase64.length);
+      // console.log('🔧 First 20 chars:', paddedBase64.substring(0, 20));
       
       const byteCharacters = atob(paddedBase64);
       const byteNumbers = new Array(byteCharacters.length);
@@ -626,7 +812,7 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
     // Clear any remaining audio chunks
     audioQueueRef.current = [];
     isPlayingAudioRef.current = false;
-    console.log('🔇 Audio playback stopped (handled by Avatar)');
+    // console.log('🔇 Audio playback stopped (handled by Avatar)');
   };
 
   // WebSocket connection management
@@ -650,9 +836,10 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
         // Send initial ping with client_id
         setTimeout(() => {
           if (wsRef.current?.readyState === WebSocket.OPEN) {
+            const userNumber = getUserNumber();
             wsRef.current.send(JSON.stringify({ 
               type: 'ping',
-              user_id: userIdRef.current
+              user_id: userNumber ? parseInt(userNumber, 10) : userIdRef.current
             }));
           }
         }, 1000);
@@ -727,9 +914,10 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
     
     heartbeatIntervalRef.current = setInterval(() => {
       if (wsRef.current?.readyState === WebSocket.OPEN) {
+        const userNumber = getUserNumber();
         wsRef.current.send(JSON.stringify({ 
           type: 'ping',
-          user_id: userIdRef.current
+          user_id: userNumber ? parseInt(userNumber, 10) : userIdRef.current
         }));
         console.log('🏓 Heartbeat ping sent');
       } else {
@@ -763,12 +951,14 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
 
     return new Promise((resolve) => {
       try {
+        const userNumber = getUserNumber();
         const message = {
           type: 'chat_with_audio',
           message: trimmed,
           language: language,
           request_id: `chat_${Date.now()}`,
-          user_id: userIdRef.current
+          user_id: userNumber ? parseInt(userNumber, 10) : null,
+          session_id: sessionId
         };
 
         const messageString = JSON.stringify(message);
@@ -801,6 +991,7 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
     }
 
     try {
+      const userNumber = getUserNumber();
       const message = {
         type: 'start_class',
         course_id: courseId,
@@ -808,7 +999,8 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
         sub_topic_index: subTopicIndex,
         language: language,
         request_id: `class_${Date.now()}`,
-        user_id: userIdRef.current
+        user_id: userNumber ? parseInt(userNumber, 10) : null,
+        session_id: sessionId
       };
       const messageString = JSON.stringify(message);
       console.log('📤 Starting class via WebSocket:', message);
@@ -851,12 +1043,13 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
       reader.onload = function() {
         const base64Audio = reader.result.split(',')[1];
         
+        const userNumber = getUserNumber();
         const message = {
           type: 'transcribe_audio',
           audio_data: base64Audio,
           language: language,
           request_id: `voice_${Date.now()}`,
-          user_id: userIdRef.current
+          user_id: userNumber ? parseInt(userNumber, 10) : userIdRef.current
         };
 
         const messageString = JSON.stringify(message);
@@ -886,7 +1079,7 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
       // For chunk-based messages, just remove from queue
       // Chat history is already handled when last chunk is received
       if (currentMessage && currentMessage.isChunk) {
-        console.log('🎵 Audio chunk played, removing from queue');
+        // console.log('🎵 Audio chunk played, removing from queue');
         return messages.slice(1);
       }
       
@@ -896,7 +1089,7 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
         setChatHistory(prev => {
           const lastMessage = prev[prev.length - 1];
           if (lastMessage && lastMessage.role === 'assistant' && lastMessage.text === currentMessage.messageText) {
-            console.log('🔄 Message already in chat history, skipping duplicate');
+            // console.log('🔄 Message already in chat history, skipping duplicate');
             return prev;
           }
           return [...prev, { role: 'assistant', text: currentMessage.messageText }];
@@ -911,6 +1104,16 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
       return messages.slice(1);
     });
     setLoading(false);
+  }, []);
+
+  // Initialize session on mount
+  useEffect(() => {
+    const initializeSession = async () => {
+      console.log('🔐 Initializing session on mount...');
+      await ensureSession();
+    };
+    
+    initializeSession();
   }, []);
 
   // Initialize WebSocket connection on mount
@@ -971,6 +1174,13 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
         // Avatar model path
         avatarModelPath,
         setAvatarModelPath,
+        
+        // Session management
+        sessionId,
+        sessionChecked,
+        checkSession,
+        createSession,
+        ensureSession,
       }}
     >
       {children}
