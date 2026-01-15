@@ -818,8 +818,16 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
   const connectWebSocket = useCallback(() => {
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
     
-    const wsUrl = getWebSocketUrl();
-    console.log('🔗 Connecting to WebSocket:', wsUrl);
+    let wsUrl;
+    try {
+      wsUrl = getWebSocketUrl();
+      console.log('🔗 Connecting to WebSocket:', wsUrl);
+    } catch (error) {
+      console.error('❌ Failed to get WebSocket URL:', error.message);
+      setConnectionStatus('disconnected');
+      return;
+    }
+    
     setConnectionStatus('connecting');
     
     try {
