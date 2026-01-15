@@ -253,14 +253,32 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
   const getWebSocketUrl = () => {
     console.log('🔍 NEXT_PUBLIC_NEXT_WEB_API:', backendUrl);
     
+    if (!backendUrl) {
+      console.error('❌ WebSocket URL not configured. Please set NEXT_PUBLIC_NEXT_WEB_API environment variable.');
+      throw new Error('WebSocket URL not configured. Please set NEXT_PUBLIC_NEXT_WEB_API environment variable.');
+    }
+    
+    // If relative path (e.g., /ws/), construct full WebSocket URL
+    if (backendUrl.startsWith('/')) {
+      if (typeof window !== 'undefined') {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = `${protocol}//${window.location.host}${backendUrl}`;
+        console.log('✅ Using reverse proxy WebSocket URL:', wsUrl);
+        return wsUrl;
+      } else {
+        console.warn('⚠️ Window not available, cannot construct WebSocket URL from relative path');
+        throw new Error('Cannot construct WebSocket URL from relative path on server side');
+      }
+    }
+    
     // If explicitly ws:// or wss://, use as-is
-    if (backendUrl && /^wss?:\/\//i.test(backendUrl)) {
+    if (/^wss?:\/\//i.test(backendUrl)) {
       console.log('✅ Using WebSocket URL from env:', backendUrl);
       return backendUrl;
     }
     
     // If http(s) provided, convert scheme to ws(s)
-    if (backendUrl && /^https?:\/\//i.test(backendUrl)) {
+    if (/^https?:\/\//i.test(backendUrl)) {
       try {
         const u = new URL(backendUrl);
         const wsProto = u.protocol === "https:" ? "wss:" : "ws:";
@@ -272,9 +290,9 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
       }
     }
     
-    // No fallback - WebSocket URL must be properly configured
-    console.error('❌ WebSocket URL not configured. Please set NEXT_PUBLIC_NEXT_WEB_API environment variable.');
-    throw new Error('WebSocket URL not configured. Please set NEXT_PUBLIC_NEXT_WEB_API environment variable.');
+    // Invalid format
+    console.error('❌ Invalid WebSocket URL format:', backendUrl);
+    throw new Error('Invalid WebSocket URL format. Use ws://, wss://, http://, https://, or a relative path like /ws/');
   };
 
   // WebSocket message handlers
