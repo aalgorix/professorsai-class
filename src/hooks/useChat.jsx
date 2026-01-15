@@ -272,10 +272,9 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
       }
     }
     
-    // Fallback to localhost
-    const fallback = "ws://localhost:8765";
-    console.log('⚠️ Using fallback WebSocket URL:', fallback);
-    return fallback;
+    // No fallback - WebSocket URL must be properly configured
+    console.error('❌ WebSocket URL not configured. Please set NEXT_PUBLIC_NEXT_WEB_API environment variable.');
+    throw new Error('WebSocket URL not configured. Please set NEXT_PUBLIC_NEXT_WEB_API environment variable.');
   };
 
   // WebSocket message handlers
