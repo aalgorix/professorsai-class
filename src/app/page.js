@@ -109,20 +109,21 @@ function HomeContent() {
   const returnUrl = useMemo(() => search?.get("return") || "/", [search]);
   
   // Gender selection state (female by default)
-  const [gender, setGender] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return sessionStorage.getItem("avatarGender") || "female";
-    }
-    return "female";
-  });
-  const modelPath = gender === "male" ? "/models/male_teacher.glb" : "/models/av.glb";
+  // const [gender, setGender] = useState(() => {
+  //   if (typeof window !== 'undefined') {
+  //     return sessionStorage.getItem("avatarGender") || "female";
+  //   }
+  //   return "female";
+  // });
+  // const modelPath = gender === "male" ? "/models/male_teacher.glb" : "/models/av.glb";
+  const modelPath = "/models/av.glb"; // Female avatar as default
   
   // Save gender to sessionStorage when it changes
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      sessionStorage.setItem("avatarGender", gender);
-    }
-  }, [gender]);
+  // useEffect(() => {
+  //   if (typeof window !== 'undefined') {
+  //     sessionStorage.setItem("avatarGender", gender);
+  //   }
+  // }, [gender]);
 
   const goToClass = () => {
     if (!courseId) return;
@@ -208,11 +209,12 @@ function HomeContent() {
             >
             <ChatProvider modelPath={modelPath}>
               <Leva hidden />
-              {gender === "male" ? (
+              {/* {gender === "male" ? (
                 <AvatarMale />
               ) : (
                 <AvatarFemale />
-              )}
+              )} */}
+              <AvatarFemale />
             </ChatProvider>
           </group>
         </Suspense>
@@ -234,32 +236,7 @@ function HomeContent() {
         />
       </div>
 
-      {/* Gender Toggle Button - top right */}
-      <div className="fixed top-4 right-6 sm:top-6 sm:right-10 md:right-24 lg:right-[16vw] z-50">
-        <div className="bg-white/10 rounded-full p-1 backdrop-blur-sm border border-white/30 shadow-lg flex gap-1">
-          <button
-            onClick={() => setGender("female")}
-            className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-300 ${
-              gender === "female"
-                ? "bg-gradient-to-r from-pink-500 to-purple-500 text-white shadow-lg"
-                : "text-white/70 hover:text-white hover:bg-white/10"
-            }`}
-          >
-            Female
-          </button>
-          <button
-            onClick={() => setGender("male")}
-            className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-300 ${
-              gender === "male"
-                ? "bg-gradient-to-r from-blue-500 to-cyan-500 text-white shadow-lg"
-                : "text-white/70 hover:text-white hover:bg-white/10"
-            }`}
-          >
-            Male
-          </button>
-        </div>
-      </div>
-
+      {/* Gender Toggle Button - removed (female avatar set as default) */}
 
       {/* Main content on right side */}
       <div className="relative min-h-screen flex items-center justify-center md:justify-end">

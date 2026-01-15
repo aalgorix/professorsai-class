@@ -218,13 +218,14 @@ function TeachControls() {
 }
 
 export default function LearnPage() {
-  const [modelPath, setModelPath] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const gender = sessionStorage.getItem("avatarGender") || "female";
-      return gender === "male" ? "/models/male_teacher.glb" : "/models/av.glb";
-    }
-    return "/models/av.glb";
-  });
+  // const [modelPath, setModelPath] = useState(() => {
+  //   if (typeof window !== 'undefined') {
+  //     const gender = sessionStorage.getItem("avatarGender") || "female";
+  //     return gender === "male" ? "/models/male_teacher.glb" : "/models/av.glb";
+  //   }
+  //   return "/models/av.glb";
+  // });
+  const modelPath = "/models/av.glb"; // Female avatar as default
 
   return (
     <SessionGate>
