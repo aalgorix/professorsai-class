@@ -376,7 +376,7 @@ export const Experience = () => {
             <group {...itemPlacement[classroom].board}>
               <Html
                 transform
-                position={avatarModelPath === "/models/male_teacher.glb" ? [-.22, -0.7, 0] : [-.5, .9, 0]}
+                position={avatarModelPath === "/models/male_teacher.glb" ? [-.22, -1.2, 0] : [-.5, .9, 0]}
                 distanceFactor={1}
                 zIndexRange={[0, 0]}
                 scale={.4}
@@ -428,7 +428,7 @@ export const Experience = () => {
           {/* Avatar outside Float to prevent animation conflicts */}
           {avatarModelPath === "/models/male_teacher.glb" ? (
             <AvatarMale 
-            position={[0,-1.3,-0.7]}
+            position={[0,-1.4,-0.7]}
             scale={0.85}
             rotation-y={degToRad(0)}
             />
