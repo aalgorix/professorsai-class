@@ -103,6 +103,14 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
     return null;
   };
 
+  // Get selected avatar gender from sessionStorage
+  const getAvatarGender = () => {
+    if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') {
+      return 'female'; // default
+    }
+    return sessionStorage.getItem('avatarGender') || 'female';
+  };
+
   // Check if user has an active session
   const checkSession = async () => {
     const userNumber = getUserNumber();
@@ -977,13 +985,15 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
     return new Promise((resolve) => {
       try {
         const userNumber = getUserNumber();
+        const gender = getAvatarGender();
         const message = {
           type: 'chat_with_audio',
           message: trimmed,
           language: language,
           request_id: `chat_${Date.now()}`,
           user_id: userNumber ? parseInt(userNumber, 10) : null,
-          session_id: sessionId
+          session_id: sessionId,
+          gender: gender
         };
 
         const messageString = JSON.stringify(message);
@@ -1017,6 +1027,7 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
 
     try {
       const userNumber = getUserNumber();
+      const gender = getAvatarGender();
       const message = {
         type: 'start_class',
         course_id: courseId,
@@ -1025,7 +1036,8 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
         language: language,
         request_id: `class_${Date.now()}`,
         user_id: userNumber ? parseInt(userNumber, 10) : null,
-        session_id: sessionId
+        session_id: sessionId,
+        gender: gender
       };
       const messageString = JSON.stringify(message);
       console.log('📤 Starting class via WebSocket:', message);

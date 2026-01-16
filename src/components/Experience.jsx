@@ -25,7 +25,7 @@ import { CourseDropdown } from "./CourseDropdown";
 const itemPlacement = {
   default: {
     classroom: {
-      position: [0.2, -1.7, 1],
+      position: [-.3, -1.7, 1],
     },
     avatar: {
       position: [-1, -1.7, -6],
@@ -376,16 +376,16 @@ export const Experience = () => {
             <group {...itemPlacement[classroom].board}>
               <Html
                 transform
-                position={[0, .85, 0]}
+                position={[-.22, -0.7, 0]}
                 distanceFactor={1}
-                zIndexRange={[100, 100]}
-                scale={1.3}
-                style={{ pointerEvents: 'none' }}
+                zIndexRange={[0, 0]}
+                scale={.4}
+                pointerEvents="none"
               >
                 <img
                   src="/prof-ai-logo_1755775207766.avif"
                   alt="professor ai logo"
-                  className="h-12 sm:h-16 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)] select-none"
+                  className="h-40 sm:h-36 object-contain drop-shadow-[0_2px_6px_rgba(1,0,0,0.45)] select-none"
                 />
               </Html>
             </group>
