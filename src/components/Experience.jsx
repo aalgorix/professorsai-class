@@ -376,7 +376,7 @@ export const Experience = () => {
             <group {...itemPlacement[classroom].board}>
               <Html
                 transform
-                position={[-.22, -0.7, 0]}
+                position={avatarModelPath === "/models/male_teacher.glb" ? [-.22, -0.7, 0] : [-.5, .9, 0]}
                 distanceFactor={1}
                 zIndexRange={[0, 0]}
                 scale={.4}
