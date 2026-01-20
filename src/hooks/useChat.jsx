@@ -51,12 +51,7 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
   
   // User ID for WebSocket requests - persists in sessionStorage
   const userIdRef = useRef(null);
-  
-  // Session management state
-  const [sessionId, setSessionId] = useState(null);
-  const [sessionChecked, setSessionChecked] = useState(false);
-  const sessionCheckInProgressRef = useRef(false);
-  
+
   // Initialize user ID on mount
   useEffect(() => {
     let storedId = sessionStorage.getItem('ws_user_id');
@@ -111,149 +106,19 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
     return sessionStorage.getItem('avatarGender') || 'female';
   };
 
-  // Check if user has an active session
-  const checkSession = async () => {
-    const userNumber = getUserNumber();
-    if (!userNumber) {
-      console.warn('⚠️ No user_number found in sessionStorage, skipping session check');
-      return { has_session: false };
-    }
-
-    try {
-      const userIdInt = parseInt(userNumber, 10);
-      const apiUrl = `/api/session/check?user_id=${encodeURIComponent(userIdInt)}`;
-      console.log('\n📡 [SESSION CHECK] API Call');
-      console.log('Function: checkSession()');
-      console.log('Method: GET');
-      console.log('URL:', apiUrl);
-      console.log('Data Sent:', { user_id: userIdInt });
-      
-      const response = await fetch(apiUrl, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-
-      const data = await response.json();
-      
-      console.log('\n📥 [SESSION CHECK] API Response');
-      console.log('Status:', response.status, response.ok ? 'OK' : 'FAILED');
-      console.log('Data Received:', JSON.stringify(data, null, 2));
-      console.log('-----------------------------------\n');
-
-      if (!response.ok) {
-        console.error('❌ Session check failed:', response.status);
-        return { has_session: false };
-      }
-      
-      if (data.has_session && data.session_id) {
-        setSessionId(data.session_id);
-        console.log('📋 Active session found:', data.session_id);
-      }
-      
-      return data;
-    } catch (error) {
-      console.error('❌ Error checking session:', error);
-      return { has_session: false };
-    }
-  };
-
-  // Create a new session
-  const createSession = async () => {
-    const userNumber = getUserNumber();
-    if (!userNumber) {
-      console.warn('⚠️ No user_number found in sessionStorage, skipping session creation');
+  // Get active course ID from sessionStorage (returns integer)
+  const getCourseId = () => {
+    if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') {
       return null;
     }
-
     try {
-      const requestBody = { user_id: parseInt(userNumber, 10) };
-      
-      console.log('\n📡 [SESSION CREATE] API Call');
-      console.log('Function: createSession()');
-      console.log('Method: POST');
-      console.log('URL: /api/session/create');
-      console.log('Data Sent:', JSON.stringify(requestBody, null, 2));
-      
-      const response = await fetch('/api/session/create', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(requestBody),
-      });
-
-      const data = await response.json();
-      
-      console.log('\n📥 [SESSION CREATE] API Response');
-      console.log('Status:', response.status, response.ok ? 'OK' : 'FAILED');
-      console.log('Data Received:', JSON.stringify(data, null, 2));
-      console.log('-----------------------------------\n');
-
-      if (!response.ok) {
-        console.error('❌ Session creation failed:', response.status);
-        return null;
-      }
-      
-      if (data.session_id) {
-        setSessionId(data.session_id);
-        console.log('📋 New session ID:', data.session_id);
-      }
-      
-      return data;
+      const courseId = sessionStorage.getItem('activeCourseId');
+      if (!courseId) return null;
+      const courseIdInt = parseInt(courseId, 10);
+      return isNaN(courseIdInt) ? null : courseIdInt;
     } catch (error) {
-      console.error('❌ Error creating session:', error);
+      console.warn('Failed to get course ID from sessionStorage:', error);
       return null;
-    }
-  };
-
-  // Ensure session exists before starting chat
-  const ensureSession = async () => {
-    // Prevent multiple simultaneous session checks
-    if (sessionCheckInProgressRef.current) {
-      console.log('⏳ Session check already in progress, waiting...');
-      // Wait for the ongoing check to complete
-      while (sessionCheckInProgressRef.current) {
-        await new Promise(resolve => setTimeout(resolve, 100));
-      }
-      return sessionId !== null;
-    }
-
-    if (sessionChecked && sessionId) {
-      console.log('✅ Session already verified:', sessionId);
-      return true;
-    }
-
-    sessionCheckInProgressRef.current = true;
-
-    try {
-      // Check for existing session
-      const sessionStatus = await checkSession();
-      
-      if (sessionStatus.has_session && sessionStatus.session_id) {
-        setSessionChecked(true);
-        sessionCheckInProgressRef.current = false;
-        return true;
-      }
-
-      // No active session, create one
-      console.log('📝 No active session found, creating new session...');
-      const newSession = await createSession();
-      
-      if (newSession && newSession.session_id) {
-        setSessionChecked(true);
-        sessionCheckInProgressRef.current = false;
-        return true;
-      }
-
-      console.error('❌ Failed to create session');
-      sessionCheckInProgressRef.current = false;
-      return false;
-    } catch (error) {
-      console.error('❌ Error ensuring session:', error);
-      sessionCheckInProgressRef.current = false;
-      return false;
     }
   };
 
@@ -866,13 +731,15 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
         reconnectAttemptsRef.current = 0;
         startHeartbeat();
         
-        // Send initial ping with client_id
+        // Send initial ping with client_id and course_id
         setTimeout(() => {
           if (wsRef.current?.readyState === WebSocket.OPEN) {
             const userNumber = getUserNumber();
+            const courseId = getCourseId();
             wsRef.current.send(JSON.stringify({ 
               type: 'ping',
-              user_id: userNumber ? parseInt(userNumber, 10) : userIdRef.current
+              user_id: userNumber ? parseInt(userNumber, 10) : userIdRef.current,
+              course_id: courseId || null
             }));
           }
         }, 1000);
@@ -948,9 +815,11 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
     heartbeatIntervalRef.current = setInterval(() => {
       if (wsRef.current?.readyState === WebSocket.OPEN) {
         const userNumber = getUserNumber();
+        const courseId = getCourseId();
         wsRef.current.send(JSON.stringify({ 
           type: 'ping',
-          user_id: userNumber ? parseInt(userNumber, 10) : userIdRef.current
+          user_id: userNumber ? parseInt(userNumber, 10) : userIdRef.current,
+          course_id: courseId || null
         }));
         console.log('🏓 Heartbeat ping sent');
       } else {
@@ -986,13 +855,14 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
       try {
         const userNumber = getUserNumber();
         const gender = getAvatarGender();
+        const courseId = getCourseId();
         const message = {
           type: 'chat_with_audio',
           message: trimmed,
           language: language,
           request_id: `chat_${Date.now()}`,
           user_id: userNumber ? parseInt(userNumber, 10) : null,
-          session_id: sessionId,
+          course_id: courseId,
           gender: gender
         };
 
@@ -1036,7 +906,6 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
         language: language,
         request_id: `class_${Date.now()}`,
         user_id: userNumber ? parseInt(userNumber, 10) : null,
-        session_id: sessionId,
         gender: gender
       };
       const messageString = JSON.stringify(message);
@@ -1081,12 +950,14 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
         const base64Audio = reader.result.split(',')[1];
         
         const userNumber = getUserNumber();
+        const courseId = getCourseId();
         const message = {
           type: 'transcribe_audio',
           audio_data: base64Audio,
           language: language,
           request_id: `voice_${Date.now()}`,
-          user_id: userNumber ? parseInt(userNumber, 10) : userIdRef.current
+          user_id: userNumber ? parseInt(userNumber, 10) : userIdRef.current,
+          course_id: courseId || null
         };
 
         const messageString = JSON.stringify(message);
@@ -1141,16 +1012,6 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
       return messages.slice(1);
     });
     setLoading(false);
-  }, []);
-
-  // Initialize session on mount
-  useEffect(() => {
-    const initializeSession = async () => {
-      console.log('🔐 Initializing session on mount...');
-      await ensureSession();
-    };
-    
-    initializeSession();
   }, []);
 
   // Initialize WebSocket connection on mount
@@ -1211,13 +1072,6 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
         // Avatar model path
         avatarModelPath,
         setAvatarModelPath,
-        
-        // Session management
-        sessionId,
-        sessionChecked,
-        checkSession,
-        createSession,
-        ensureSession,
       }}
     >
       {children}
