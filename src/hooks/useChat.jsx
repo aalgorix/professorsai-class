@@ -541,17 +541,18 @@ export const ChatProvider = ({ children, modelPath = "/models/av.glb" }) => {
       ];
       
       // Create a base pattern that will repeat throughout the audio
+      // Reduced durations for faster viseme progression (3-8 frames at 60fps)
       const basePattern = [
-        { viseme: 'D', duration: 0.15 }, // Open vowel
-        { viseme: 'A', duration: 0.1 },  // Closed
-        { viseme: 'C', duration: 0.12 }, // Close vowel
-        { viseme: 'G', duration: 0.08 }, // Labiodental
-        { viseme: 'E', duration: 0.13 }, // Mid-back vowel
-        { viseme: 'B', duration: 0.09 }, // Back consonant
-        { viseme: 'F', duration: 0.11 }, // Close back vowel
-        { viseme: 'H', duration: 0.07 }, // Dental
-        { viseme: 'A', duration: 0.05 }, // Brief pause
-        { viseme: 'D', duration: 0.14 }, // Open vowel again
+        { viseme: 'D', duration: 0.06 }, // Open vowel
+        { viseme: 'A', duration: 0.04 }, // Closed
+        { viseme: 'C', duration: 0.05 }, // Close vowel
+        { viseme: 'G', duration: 0.04 }, // Labiodental
+        { viseme: 'E', duration: 0.06 }, // Mid-back vowel
+        { viseme: 'B', duration: 0.04 }, // Back consonant
+        { viseme: 'F', duration: 0.05 }, // Close back vowel
+        { viseme: 'H', duration: 0.03 }, // Dental
+        { viseme: 'A', duration: 0.03 }, // Brief pause
+        { viseme: 'D', duration: 0.06 }, // Open vowel again
       ];
       
       // Calculate total pattern duration

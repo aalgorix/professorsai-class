@@ -59,6 +59,11 @@ function TeachControls() {
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const details = await res.json();
+        console.log('Course details:', details);
+        console.log('Modules:', details?.modules);
+        if (details?.modules?.[0]) {
+          console.log('First module structure:', details.modules[0]);
+        }
         setCourseDetails(details);
         setCourseName(details.course_title || details.title || `Course ${selectedCourseId}`);
         setStatus("");
@@ -72,8 +77,12 @@ function TeachControls() {
   const modules = courseDetails?.modules || [];
   const selectedModule = useMemo(() => {
     const idx = parseInt(selectedModuleIndex);
+    console.log('selectedModuleIndex:', selectedModuleIndex, 'parsed idx:', idx);
     if (Number.isNaN(idx)) return null;
-    return modules[idx] || null;
+    const module = modules[idx] || null;
+    console.log('selectedModule:', module);
+    console.log('selectedModule sub_topics:', module?.sub_topics);
+    return module;
   }, [modules, selectedModuleIndex]);
 
   const canStart =
@@ -177,7 +186,7 @@ function TeachControls() {
           onChange={(e) => setSelectedSubTopicIndex(e.target.value)}
         >
           <option value="">Select a sub-topic...</option>
-          {(selectedModule?.sub_topics || []).map((st, idx) => (
+          {(selectedModule?.topics || []).map((st, idx) => (
             <option key={idx} value={idx}>
               {st.title}
             </option>
